@@ -1,16 +1,23 @@
 name: Sync to GitCode
 
-# Mirror this repository (all branches + tags) to https://gitcode.com/huqi/hu-qi
+# Mirror every public, non-fork repository of github.com/hu-qi into
+# https://gitcode.com/huqi/<repo>. Missing GitCode repositories are created
+# on demand; existing ones are force-updated to match GitHub.
 on:
-  push:
-    branches:
-      - '**'
-    tags:
-      - '**'
   schedule:
-    # 03:00 Beijing time (19:00 UTC) daily safety net
+    # 03:00 Beijing time (19:00 UTC) daily
     - cron: '0 19 * * *'
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Comma-separated repo names to sync (empty = all public non-fork repos)'
+        required: false
+        default: ''
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/sync-to-gitcode.yml'
 
 permissions:
   contents: read
@@ -19,17 +26,77 @@ concurrency:
   group: sync-to-gitcode
   cancel-in-progress: false
 
+env:
+  GITHUB_OWNER: hu-qi
+  GITCODE_USER: huqi
+
 jobs:
-  mirror:
-    name: Mirror to GitCode
+  discover:
+    name: Discover repositories
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    outputs:
+      repos: ${{ steps.list.outputs.repos }}
+      count: ${{ steps.list.outputs.count }}
     steps:
-      - name: Mirror push to GitCode
+      - name: List public non-fork repositories
+        id: list
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ONLY_REPOS: ${{ github.event.inputs.only }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          page=1
+          : > "${tmp}/repos.txt"
+
+          while :; do
+            curl -sfSL --retry 3 -m 60 \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/users/${GITHUB_OWNER}/repos?per_page=100&page=${page}&type=owner" \
+              -o "${tmp}/page.json"
+
+            jq -r '.[] | select(.fork == false and .private == false and .disabled != true) | .name' \
+              "${tmp}/page.json" >> "${tmp}/repos.txt"
+
+            [ "$(jq 'length' "${tmp}/page.json")" -lt 100 ] && break
+            page=$((page + 1))
+            [ "${page}" -gt 30 ] && break
+          done
+
+          sort -u "${tmp}/repos.txt" -o "${tmp}/repos.txt"
+
+          if [ -n "${ONLY_REPOS// /}" ]; then
+            printf '%s\n' ${ONLY_REPOS//,/ } | sort -u > "${tmp}/only.txt"
+            comm -12 "${tmp}/repos.txt" "${tmp}/only.txt" > "${tmp}/selected.txt"
+            mv "${tmp}/selected.txt" "${tmp}/repos.txt"
+          fi
+
+          count="$(grep -c . "${tmp}/repos.txt" || true)"
+          echo "Selected ${count} repositories:"
+          cat "${tmp}/repos.txt"
+
+          echo "count=${count}" >> "$GITHUB_OUTPUT"
+          echo "repos=$(jq -R -s -c 'split("\n") | map(select(length > 0))' "${tmp}/repos.txt")" >> "$GITHUB_OUTPUT"
+
+  mirror:
+    name: Mirror ${{ matrix.repo }}
+    needs: discover
+    if: needs.discover.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        repo: ${{ fromJSON(needs.discover.outputs.repos) }}
+    steps:
+      - name: Ensure GitCode repository exists
         env:
           GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
-          GITCODE_REPO: huqi/hu-qi
-          GITCODE_USER: huqi
+          REPO: ${{ matrix.repo }}
         run: |
           set -euo pipefail
           if [ -z "${GITCODE_TOKEN:-}" ]; then
@@ -37,20 +104,73 @@ jobs:
             exit 1
           fi
 
-          git clone --quiet --mirror "https://github.com/${GITHUB_REPOSITORY}.git" mirror.git
+          api="https://api.gitcode.com/api/v5"
+          code="$(curl -s -o /dev/null -w '%{http_code}' -m 30 \
+            -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" "${api}/repos/${GITCODE_USER}/${REPO}")"
+          case "${code}" in
+            200) echo "GitCode repo ${GITCODE_USER}/${REPO} already exists."; exit 0 ;;
+            404) ;;
+            *) echo "::error::Unexpected GitCode API status ${code} for ${REPO}"; exit 1 ;;
+          esac
+
+          echo "Creating GitCode repo ${GITCODE_USER}/${REPO} ..."
+          payload="$(jq -n --arg name "${REPO}" \
+            --arg desc "Mirror of https://github.com/${GITHUB_OWNER}/${REPO}" \
+            '{name: $name, path: $name, private: false, auto_init: false, has_issues: true, has_wiki: true, description: $desc}')"
+          curl -sfS -m 60 -X POST "${api}/user/repos" \
+            -H "Content-Type: application/json" \
+            -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" \
+            -d "${payload}" > /dev/null
+          echo "Created."
+
+      - name: Mirror push to GitCode
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          REPO: ${{ matrix.repo }}
+        run: |
+          set -euo pipefail
+
+          auth_header="$(printf '%s:%s' "${GITCODE_USER}" "${GITCODE_TOKEN}" | base64 | tr -d '\n')"
+          export GIT_TERMINAL_PROMPT=0
+          work="$(mktemp -d)"
+          cd "${work}"
+
+          git clone --quiet --mirror \
+            "https://github.com/${GITHUB_OWNER}/${REPO}.git" mirror.git
           cd mirror.git
 
           # A --mirror clone sets remote.origin.mirror=true, which forbids
-          # explicit refspecs on push; drop it and drive the refspecs ourselves.
+          # explicit refspecs on push; drive the refspecs ourselves instead.
           git config --unset remote.origin.mirror
-
-          # Auth header instead of credentials embedded in the remote URL,
-          # so the token can never leak through git error output.
-          auth_header="$(printf '%s:%s' "${GITCODE_USER}" "${GITCODE_TOKEN}" | base64 | tr -d '\n')"
+          # Send credentials as a header so they can never leak via git's
+          # own error output.
           git config http.extraheader "Authorization: Basic ${auth_header}"
-          git remote set-url --push origin "https://gitcode.com/${GITCODE_REPO}.git"
+          git remote set-url --push origin "https://gitcode.com/${GITCODE_USER}/${REPO}.git"
 
-          # Mirror every branch and tag; -prune removes refs deleted on GitHub.
-          git push --prune --force origin \
-            '+refs/heads/*:refs/heads/*' \
-            '+refs/tags/*:refs/tags/*'
+          for attempt in 1 2 3; do
+            if git push --prune --force origin \
+                '+refs/heads/*:refs/heads/*' \
+                '+refs/tags/*:refs/tags/*'; then
+              echo "Mirrored ${REPO} (attempt ${attempt})."
+              exit 0
+            fi
+            echo "::warning::push attempt ${attempt} failed for ${REPO}"
+            sleep $((attempt * 10))
+          done
+
+          echo "::error::Failed to mirror ${REPO} after 3 attempts."
+          exit 1
+
+  summary:
+    name: Summary
+    needs: [discover, mirror]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report
+        run: |
+          echo "Discovered: ${{ needs.discover.outputs.count }} repositories"
+          echo "Mirror matrix result: ${{ needs.mirror.result }}"
+          if [ "${{ needs.discover.outputs.count }}" = "0" ]; then
+            echo "::notice::Nothing to sync."
+          fi
