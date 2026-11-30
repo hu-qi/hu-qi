@@ -1,16 +1,24 @@
 {
-  "generated_at": "2026-11-23 10:52:14 UTC",
+  "generated_at": "2026-11-30 11:45:40 UTC",
   "user": {
     "login": "hu-qi",
     "name": "huqi",
-    "public_repos": 189,
-    "followers": 135,
+    "public_repos": 193,
+    "followers": 132,
     "following": 706
   },
   "repos": [
     [
-      "hu-qi/XiaohongDeskCard",
-      244
+      "hu-qi/arkcompat",
+      88
+    ],
+    [
+      "hu-qi/claude-fde",
+      67
+    ],
+    [
+      "hu-qi/esp32-server-rs",
+      64
     ],
     [
       "hu-qi/deep-domain-learning-skill",
@@ -21,68 +29,56 @@
       56
     ],
     [
-      "hu-qi/daily-gua",
-      49
+      "stablyai/orca",
+      48
     ],
     [
       "huaweicloud/devspace-devbridge",
       48
-    ],
-    [
-      "harnessclaw/harnessclaw",
-      48
-    ],
-    [
-      "stablyai/orca",
-      40
     ]
   ],
   "orgs": [
     [
       "datawhalechina",
-      55
+      57
     ],
     [
       "huaweicloud",
       45
     ],
     [
-      "harnessclaw",
+      "stablyai",
       30
     ],
     [
-      "stablyai",
-      25
+      "harnessclaw",
+      30
     ],
     [
       "DengShiyingA",
       20
     ],
     [
-      "kaiyuanshe",
-      15
+      "oh-awesome",
+      20
     ]
   ],
   "languages": [
     [
       "TypeScript",
-      25
+      23
     ],
     [
       "Python",
-      21
+      18
     ],
     [
       "JavaScript",
-      11
+      13
     ],
     [
       "Rust",
-      9
-    ],
-    [
-      "Shell",
-      3
+      10
     ],
     [
       "HTML",
@@ -91,24 +87,32 @@
     [
       "Swift",
       3
+    ],
+    [
+      "C",
+      2
     ]
   ],
   "events": [
     [
-      "Push",
-      86
+      "IssueComment",
+      32
     ],
     [
-      "IssueComment",
-      12
+      "Push",
+      28
     ],
     [
       "Issues",
-      1
+      18
+    ],
+    [
+      "PullRequest",
+      11
     ],
     [
       "Create",
-      1
+      6
     ]
   ]
 }
