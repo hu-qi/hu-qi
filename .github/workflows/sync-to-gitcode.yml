@@ -1,0 +1,52 @@
+name: Sync to GitCode
+
+# Mirror this repository (all branches + tags) to https://gitcode.com/huqi/hu-qi
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - '**'
+  schedule:
+    # 03:00 Beijing time (19:00 UTC) daily safety net
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-to-gitcode
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Mirror to GitCode
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Mirror push to GitCode
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          GITCODE_REPO: huqi/hu-qi
+          GITCODE_USER: huqi
+        run: |
+          set -euo pipefail
+          if [ -z "${GITCODE_TOKEN:-}" ]; then
+            echo "::error::GITCODE_TOKEN secret is not set."
+            exit 1
+          fi
+
+          git clone --quiet --mirror "https://github.com/${GITHUB_REPOSITORY}.git" mirror.git
+          cd mirror.git
+
+          # Auth header instead of credentials embedded in the remote URL,
+          # so the token can never leak through git error output.
+          auth_header="$(printf '%s:%s' "${GITCODE_USER}" "${GITCODE_TOKEN}" | base64 | tr -d '\n')"
+          git config http.extraheader "Authorization: Basic ${auth_header}"
+          git remote set-url --push origin "https://gitcode.com/${GITCODE_REPO}.git"
+
+          # Mirror every branch and tag; -prune removes refs deleted on GitHub.
+          git push --prune --force origin \
+            '+refs/heads/*:refs/heads/*' \
+            '+refs/tags/*:refs/tags/*'
