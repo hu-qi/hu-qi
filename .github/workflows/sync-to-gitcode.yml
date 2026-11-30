@@ -40,6 +40,10 @@ jobs:
           git clone --quiet --mirror "https://github.com/${GITHUB_REPOSITORY}.git" mirror.git
           cd mirror.git
 
+          # A --mirror clone sets remote.origin.mirror=true, which forbids
+          # explicit refspecs on push; drop it and drive the refspecs ourselves.
+          git config --unset remote.origin.mirror
+
           # Auth header instead of credentials embedded in the remote URL,
           # so the token can never leak through git error output.
           auth_header="$(printf '%s:%s' "${GITCODE_USER}" "${GITCODE_TOKEN}" | base64 | tr -d '\n')"
