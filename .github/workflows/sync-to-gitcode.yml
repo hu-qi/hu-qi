@@ -105,23 +105,40 @@ jobs:
           fi
 
           api="https://api.gitcode.com/api/v5"
-          code="$(curl -s -o /dev/null -w '%{http_code}' -m 30 \
+          body="$(mktemp)"
+
+          code="$(curl -s -o "${body}" -w '%{http_code}' -m 30 \
             -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" "${api}/repos/${GITCODE_USER}/${REPO}")"
           case "${code}" in
             200) echo "GitCode repo ${GITCODE_USER}/${REPO} already exists."; exit 0 ;;
             404) ;;
-            *) echo "::error::Unexpected GitCode API status ${code} for ${REPO}"; exit 1 ;;
+            *) echo "::warning::GitCode lookup returned ${code} for ${REPO}, trying to create anyway." ;;
           esac
 
-          echo "Creating GitCode repo ${GITCODE_USER}/${REPO} ..."
           payload="$(jq -n --arg name "${REPO}" \
             --arg desc "Mirror of https://github.com/${GITHUB_OWNER}/${REPO}" \
             '{name: $name, path: $name, private: false, auto_init: false, has_issues: true, has_wiki: true, description: $desc}')"
-          curl -sfS -m 60 -X POST "${api}/user/repos" \
-            -H "Content-Type: application/json" \
-            -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" \
-            -d "${payload}" > /dev/null
-          echo "Created."
+
+          echo "Creating GitCode repo ${GITCODE_USER}/${REPO} ..."
+          for attempt in 1 2 3; do
+            code="$(curl -s -o "${body}" -w '%{http_code}' -m 60 -X POST "${api}/user/repos" \
+              -H "Content-Type: application/json" \
+              -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" \
+              -d "${payload}")"
+            if [ "${code}" -lt 300 ]; then
+              echo "Created on attempt ${attempt}."
+              exit 0
+            fi
+            if grep -qiE 'exist|already' "${body}"; then
+              echo "Repo already exists (create raced with another run); continuing."
+              exit 0
+            fi
+            echo "::warning::create attempt ${attempt} -> HTTP ${code}: $(head -c 300 "${body}")"
+            sleep $((attempt * 5))
+          done
+
+          echo "::error::Could not create GitCode repo ${GITCODE_USER}/${REPO}."
+          exit 1
 
       - name: Mirror push to GitCode
         env:
@@ -147,18 +164,50 @@ jobs:
           git config http.extraheader "Authorization: Basic ${auth_header}"
           git remote set-url --push origin "https://gitcode.com/${GITCODE_USER}/${REPO}.git"
 
-          for attempt in 1 2 3; do
-            if git push --prune --force origin \
-                '+refs/heads/*:refs/heads/*' \
-                '+refs/tags/*:refs/tags/*'; then
-              echo "Mirrored ${REPO} (attempt ${attempt})."
-              exit 0
-            fi
-            echo "::warning::push attempt ${attempt} failed for ${REPO}"
-            sleep $((attempt * 10))
+          heads='+refs/heads/*:refs/heads/*'
+          tags='+refs/tags/*:refs/tags/*'
+          log="$(mktemp)"
+
+          push_with() {
+            case "$1" in
+              # Full mirror: drops refs deleted on GitHub, but fails when the
+              # GitCode default branch is not a branch GitHub still has.
+              prune) git push --prune --force origin "${heads}" "${tags}" ;;
+              # Keep GitCode-only branches (e.g. its default branch) alive.
+              force) git push --force origin "${heads}" "${tags}" ;;
+              # Last resort: fast-forward only, no force at all.
+              ffonly) git push origin 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*' ;;
+            esac
+          }
+
+          for mode in prune force ffonly; do
+            for attempt in 1 2; do
+              if push_with "${mode}" > "${log}" 2>&1; then
+                cat "${log}"
+                echo "Mirrored ${REPO} with mode=${mode} (attempt ${attempt})."
+                exit 0
+              fi
+
+              cat "${log}"
+
+              # Read-only "mirror repository" created by GitCode's importer:
+              # no push will ever succeed until it is deleted and recreated.
+              if grep -q 'image repository' "${log}"; then
+                echo "::error::GitCode ${GITCODE_USER}/${REPO} is a read-only imported mirror; delete it and re-run so it is recreated writable."
+                exit 1
+              fi
+
+              # Repository-level hook forbids force pushes; retrying is useless.
+              if grep -q 'refuse force-push' "${log}"; then
+                echo "::warning::GitCode ${GITCODE_USER}/${REPO} rejects force push; trying fast-forward only."
+                break
+              fi
+
+              sleep $((attempt * 8))
+            done
           done
 
-          echo "::error::Failed to mirror ${REPO} after 3 attempts."
+          echo "::error::Failed to mirror ${REPO} with every strategy."
           exit 1
 
   summary:
