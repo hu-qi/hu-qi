@@ -162,7 +162,8 @@ jobs:
           # Send credentials as a header so they can never leak via git's
           # own error output.
           git config http.extraheader "Authorization: Basic ${auth_header}"
-          git remote set-url --push origin "https://gitcode.com/${GITCODE_USER}/${REPO}.git"
+          target="https://gitcode.com/${GITCODE_USER}/${REPO}.git"
+          git remote set-url --push origin "${target}"
 
           heads='+refs/heads/*:refs/heads/*'
           tags='+refs/tags/*:refs/tags/*'
@@ -186,7 +187,7 @@ jobs:
           # get the same result without touching that one ref.
           prune_extra() {
             local default_branch ref stale=() batch
-            default_branch="$(git ls-remote --symref origin HEAD 2>/dev/null \
+            default_branch="$(git ls-remote --symref "${target}" HEAD 2>/dev/null \
               | awk '/^ref:/{print $2}' | sed 's#refs/heads/##')"
             echo "GitCode default branch: ${default_branch:-<unknown>}"
 
@@ -197,7 +198,7 @@ jobs:
               esac
               [ "${ref}" = "refs/heads/${default_branch}" ] && continue
               git show-ref --verify --quiet "${ref}" || stale+=("${ref}")
-            done < <(git ls-remote origin 2>/dev/null)
+            done < <(git ls-remote "${target}" 2>/dev/null)
 
             if [ "${#stale[@]}" -eq 0 ]; then
               echo "No stale refs to clean up."
