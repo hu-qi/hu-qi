@@ -180,11 +180,44 @@ jobs:
             esac
           }
 
+          # GitCode refuses a push that would delete its default branch, so
+          # --prune cannot always run. With the refs pushed above, delete the
+          # refs GitHub no longer has (skipping GitCode's default branch) to
+          # get the same result without touching that one ref.
+          prune_extra() {
+            local default_branch ref stale=() batch
+            default_branch="$(git ls-remote --symref origin HEAD 2>/dev/null \
+              | awk '/^ref:/{print $2}' | sed 's#refs/heads/##')"
+            echo "GitCode default branch: ${default_branch:-<unknown>}"
+
+            while read -r _ ref; do
+              case "${ref}" in
+                refs/heads/*) ;;
+                *) continue ;;
+              esac
+              [ "${ref}" = "refs/heads/${default_branch}" ] && continue
+              git show-ref --verify --quiet "${ref}" || stale+=("${ref}")
+            done < <(git ls-remote origin 2>/dev/null)
+
+            if [ "${#stale[@]}" -eq 0 ]; then
+              echo "No stale refs to clean up."
+              return 0
+            fi
+
+            echo "Deleting ${#stale[@]} ref(s) that no longer exist on GitHub."
+            for ((batch = 0; batch < ${#stale[@]}; batch += 40)); do
+              git push --quiet origin --delete "${stale[@]:batch:40}" || return 1
+            done
+          }
+
           for mode in prune force ffonly; do
             for attempt in 1 2; do
               if push_with "${mode}" > "${log}" 2>&1; then
                 cat "${log}"
                 echo "Mirrored ${REPO} with mode=${mode} (attempt ${attempt})."
+                if [ "${mode}" != "prune" ]; then
+                  prune_extra || echo "::warning::stale-ref cleanup incomplete for ${REPO}"
+                fi
                 exit 0
               fi
 
