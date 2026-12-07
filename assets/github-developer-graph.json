@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-30 11:45:40 UTC",
+  "generated_at": "2026-12-07 11:42:13 UTC",
   "user": {
     "login": "hu-qi",
     "name": "huqi",
@@ -10,15 +10,7 @@
   "repos": [
     [
       "hu-qi/arkcompat",
-      88
-    ],
-    [
-      "hu-qi/claude-fde",
-      67
-    ],
-    [
-      "hu-qi/esp32-server-rs",
-      64
+      199
     ],
     [
       "hu-qi/deep-domain-learning-skill",
@@ -27,6 +19,14 @@
     [
       "datawhalechina/mini-workbuddy",
       56
+    ],
+    [
+      "hu-qi/esp32-server-rs",
+      52
+    ],
+    [
+      "hu-qi/daily-gua",
+      49
     ],
     [
       "stablyai/orca",
@@ -40,7 +40,7 @@
   "orgs": [
     [
       "datawhalechina",
-      57
+      50
     ],
     [
       "huaweicloud",
@@ -59,8 +59,8 @@
       20
     ],
     [
-      "oh-awesome",
-      20
+      "kaiyuanshe",
+      15
     ]
   ],
   "languages": [
@@ -95,24 +95,24 @@
   ],
   "events": [
     [
-      "IssueComment",
-      32
+      "Delete",
+      57
     ],
     [
       "Push",
-      28
+      21
+    ],
+    [
+      "IssueComment",
+      10
     ],
     [
       "Issues",
-      18
+      5
     ],
     [
       "PullRequest",
-      11
-    ],
-    [
-      "Create",
-      6
+      4
     ]
   ]
 }
