@@ -1,32 +1,24 @@
 {
-  "generated_at": "2026-12-07 11:42:13 UTC",
+  "generated_at": "2026-12-14 17:34:57 UTC",
   "user": {
     "login": "hu-qi",
     "name": "huqi",
-    "public_repos": 193,
-    "followers": 132,
-    "following": 706
+    "public_repos": 197,
+    "followers": 131,
+    "following": 707
   },
   "repos": [
     [
       "hu-qi/arkcompat",
-      199
+      259
     ],
     [
       "hu-qi/deep-domain-learning-skill",
-      59
+      57
     ],
     [
       "datawhalechina/mini-workbuddy",
       56
-    ],
-    [
-      "hu-qi/esp32-server-rs",
-      52
-    ],
-    [
-      "hu-qi/daily-gua",
-      49
     ],
     [
       "stablyai/orca",
@@ -35,6 +27,14 @@
     [
       "huaweicloud/devspace-devbridge",
       48
+    ],
+    [
+      "harnessclaw/harnessclaw",
+      48
+    ],
+    [
+      "hu-qi/modelbox-rs",
+      40
     ]
   ],
   "orgs": [
@@ -66,11 +66,11 @@
   "languages": [
     [
       "TypeScript",
-      23
+      24
     ],
     [
       "Python",
-      18
+      19
     ],
     [
       "JavaScript",
@@ -78,41 +78,33 @@
     ],
     [
       "Rust",
-      10
+      11
     ],
     [
       "HTML",
+      4
+    ],
+    [
+      "C",
       3
     ],
     [
       "Swift",
       3
-    ],
-    [
-      "C",
-      2
     ]
   ],
   "events": [
     [
-      "Delete",
-      57
-    ],
-    [
       "Push",
-      21
-    ],
-    [
-      "IssueComment",
-      10
-    ],
-    [
-      "Issues",
-      5
+      43
     ],
     [
       "PullRequest",
-      4
+      40
+    ],
+    [
+      "Create",
+      17
     ]
   ]
 }
